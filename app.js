@@ -946,6 +946,20 @@ function importJSON() {
   };
   inp.click();
 }
+function copyLink() {
+  const url = location.origin + location.pathname;
+  const done = function (ok) { toast(ok ? 'اللينك اتنسخ. الصقه في كروم.' : 'مش قادر أنسخ اللينك. اكتبه بإيدك.', 6000); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(function () { done(true); }).catch(function () { done(false); });
+    return;
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove(); done(ok);
+  } catch (e) { done(false); }
+}
 function shareTextOnly(title, text) {
   const copyFallback = function () {
     const done = function (ok) { toast(ok ? 'النص اتنسخ. افتح واتساب والصقه.' : 'مش قادر أشارك النص دلوقتي.', 6000); };
@@ -1156,6 +1170,7 @@ document.addEventListener('click', function (e) {
     case 'del-pay': ask('تحذف الدفعة دي؟', function () { db.payments = db.payments.filter(z => z.id !== id); saveDB(); closeSheet(); render(); toast('تم الحذف'); }, 'أيوه احذف'); break;
 
     case 'export': exportJSON(); break;
+    case 'copy-link': copyLink(); break;
     case 'import': importJSON(); break;
     case 'month-prev': ui.month = addMonth(ui.month, -1); render(); break;
     case 'month-next': ui.month = addMonth(ui.month, 1); render(); break;
