@@ -946,6 +946,29 @@ function importJSON() {
   };
   inp.click();
 }
+function shareTextOnly(title, text) {
+  const copyFallback = function () {
+    const done = function (ok) { toast(ok ? 'النص اتنسخ. افتح واتساب والصقه.' : 'مش قادر أشارك النص دلوقتي.', 6000); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }).catch(function () { done(false); });
+      return;
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand('copy'); ta.remove(); done(ok);
+    } catch (e) { done(false); }
+  };
+  if (navigator.share) {
+    navigator.share({ title: title, text: text }).catch(function (e) {
+      if (e && e.name === 'AbortError') return;
+      copyFallback();
+    });
+    return;
+  }
+  copyFallback();
+}
 function shareStatement(c) {
   let txt = 'كشف حساب — ' + c.name + '\nشركة ضمان للإضاءة\n';
   let run = num(c.opening);
