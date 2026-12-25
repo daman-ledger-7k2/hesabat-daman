@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ضمان</title>
+<meta name="theme-color" content="#0f2340">
+<meta name="description" content="ضمان - فواتير وعملاء وموردين ومصروفات وتقارير">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ضمان">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="styles.css?v=16">
+</head>
+<body>
+
+<div id="inapp" class="inapp hidden">
+  <div class="inapp-title">انت فاتح البرنامج جوه تطبيق تاني</div>
+  <div class="inapp-body">لازم تفتحه في <b>كروم</b> عشان تقدر تنزّله على الشاشة الرئيسية ويشتغل من غير نت.</div>
+  <div class="inapp-actions">
+    <a id="inappOpen" class="btn btn-orange" href="#">افتح في كروم</a>
+    <button class="btn btn-ghost" data-act="copy-link">انسخ اللينك</button>
+  </div>
+</div>
+
+<header class="app-head">
+  <div class="head-txt">
+    <div class="head-kicker">محاسبة ضمان</div>
+    <h1 class="head-title" id="pageTitle">الرئيسية</h1>
+  </div>
+  <img src="logo-daman.png" alt="ضمان" class="head-logo">
+</header>
+
+<main id="view"></main>
+
+<nav id="tabs" class="botnav" aria-label="أقسام البرنامج"></nav>
+
+<div id="sheet" class="sheet hidden" aria-hidden="true">
+  <div class="sheet-card" id="sheet-inner"></div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<div id="printArea" class="print-area"></div>
+
+<script src="app.js?v=16"></script>
+</body>
+</html>
