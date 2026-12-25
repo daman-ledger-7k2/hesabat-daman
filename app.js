@@ -136,10 +136,11 @@ function moreSheet() {
 
 /* ---------- توست ومودال ---------- */
 let toastT = null;
-function toast(msg) {
+function toast(msg, ms) {
   const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 2400);
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms || 2400);
 }
+function hideToast() { clearTimeout(toastT); const t = $('#toast'); if (t) t.classList.add('hidden'); }
 function openSheet(html) { $('#toast').classList.add('hidden'); $('#sheet-inner').innerHTML = html; $('#sheet').classList.remove('hidden'); $('#sheet').setAttribute('aria-hidden', 'false'); }
 function closeSheet() { $('#sheet').classList.add('hidden'); $('#sheet').setAttribute('aria-hidden', 'true'); $('#sheet-inner').innerHTML = ''; }
 let askYes = null;
@@ -175,42 +176,6 @@ function feedRow(x) {
   return '<div class="row" data-act="' + act + '" data-id="' + x.id + '"><div class="row-main"><div class="row-t">' + esc(x.title) + '</div><div class="row-s">' + esc(x.sub) + ' · ' + dateAr(x.d) + '</div></div>' +
     '<div class="row-v ' + cls + '">' + sign + money(x.v) + '</div></div>';
 }
-function isStandalone() {
-  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-}
-function installTopHTML() {
-  if (isStandalone()) return '';
-  return '<div class="install-top"><div class="it-txt"><b>ثبّت البرنامج على شاشتك</b><span>يفتح بضغطة واحدة ويشتغل من غير نت</span></div>' +
-    '<button class="btn btn-orange" data-act="install">ثبّت دلوقتي</button></div>';
-}
-function installSheet() {
-  openSheet('<h3>تثبيت البرنامج على الشاشة الرئيسية</h3>' +
-    '<div class="small" style="line-height:2.1">' +
-    '١. افتح اللينك في <b>كروم</b> على الأندرويد<br>' +
-    '٢. دوس على النقط التلاتة <b>⋮</b> فوق على اليمين<br>' +
-    '٣. اختار <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b><br>' +
-    '٤. دوس <b>«تثبيت»</b> واستنى الأيقونة تنزل على الشاشة' +
-    '</div>' +
-    '<div class="tiny muted" style="margin-top:8px">بعد التثبيت هتلاقي أيقونة «ضمان» مع تطبيقاتك، وتفتح من غير نت.</div>' +
-    '<div class="btn-row" style="margin-top:12px"><button class="btn btn-orange" data-act="copy-link">انسخ لينك البرنامج</button>' +
-    '<button class="btn btn-ghost" data-act="close-sheet">قفل</button></div>');
-}
-function installCardHTML() {
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-  if (standalone) return '';
-  return '<div class="card" id="installCard"><div class="card-t">ثبّت البرنامج على الشاشة الرئيسية</div>' +
-    '<div class="small muted" style="margin-bottom:10px">كده هيفتح بضغطة من غير متصفح، ويشتغل من غير نت.</div>' +
-    '<div class="small" style="line-height:1.9">' +
-    '١. افتح اللينك في <b>كروم</b><br>' +
-    '٢. دوس على النقط التلاتة <b>⋮</b> فوق على اليمين<br>' +
-    '٣. اختار <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b><br>' +
-    '٤. دوس <b>«تثبيت»</b> واستنى الأيقونة تنزل على الشاشة' +
-    '</div>' +
-    '<div class="btn-row" style="margin-top:12px">' +
-    '<button class="btn btn-orange' + (deferredPrompt ? '' : ' hidden') + '" id="installBtn" data-act="install">ثبّت البرنامج دلوقتي</button>' +
-    '<button class="btn btn-ghost btn-sm" data-act="copy-link">انسخ لينك البرنامج</button></div>' +
-    '<div class="tiny muted" style="margin-top:8px">لو مش لاقي «تثبيت» في القائمة: اقفل الصفحة وافتحها تاني من كروم، أو من ⋮ اختار «تحديث».</div></div>';
-}
 function termsHTML() {
   return '<div class="card"><div class="card-t">شروط الشغل</div><div class="small" style="line-height:1.95">' +
     '• البيع <b>بالجملة للموزعين فقط</b>.<br>' +
@@ -237,7 +202,6 @@ VIEWS.home = function () {
       '<div class="row-v pos">' + money(invTotal(s)) + ' ج.م</div></div>';
   }).join('');
   return '' +
-    installTopHTML() +
     '<div class="kpis">' +
     '<button class="kpi" data-act="tab" data-v="sales"><div class="kpi-l">مبيعات الشهر</div>' +
     '<div class="kpi-v mono">' + money(msales) + '<small>ج.م</small></div>' +
@@ -283,7 +247,9 @@ VIEWS.sales = function () {
       '<div><span>الإجمالي</span><b>' + money(t) + ' ج.م</b></div>' +
       '<div><span>مدفوع</span><b class="paid">' + money(paid) + '</b></div>' +
       '<div><span>متبقي</span><b class="' + (rem > 0.009 ? 'rem' : 'done') + '">' + (rem > 0.009 ? money(rem) + ' ج.م' : 'مدفوعة بالكامل') + '</b></div>' +
-      '</div></div>';
+      '</div>' +
+      '<button class="btn btn-green btn-sm ii-share" data-act="share-sale" data-id="' + s.id + '">إرسال صورة الفاتورة واتساب</button>' +
+      '</div>';
   }).join('');
   return '<div class="field"><input class="inp" id="q" placeholder="ابحث برقم الفاتورة أو اسم العميل" value="' + esc(ui.q) + '" data-k="q"></div>' +
     '<div class="tiny muted" style="margin:-4px 2px 10px">' + arD(list.length) + ' فاتورة · إجمالي ' + money(sum) + ' ج.م</div>' +
@@ -859,29 +825,44 @@ async function invoiceBlob(inv, type) {
   return await new Promise(res => cv.toBlob(b => res(b), 'image/png'));
 }
 
+function downloadBlob(blob, fname) {
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = fname; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 20000);
+    return true;
+  } catch (e) { return false; }
+}
+
 async function shareInvoice(inv, type) {
-  toast('بجهّز صورة الفاتورة…');
-  const blob = await invoiceBlob(inv, type);
-  if (!blob) { toast('مش عارف أعمل الصورة'); return; }
-  const fname = 'فواتير-ضمان-' + inv.no + '.png';
-  const file = new File([blob], fname, { type: 'image/png' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+  toast('بجهّز صورة الفاتورة…', 8000);
+  let blob = null;
+  try { blob = await invoiceBlob(inv, type); } catch (e) { blob = null; }
+  if (!blob) { toast('مش قادر أعمل صورة الفاتورة. جرّب تاني.', 5000); return; }
+  const fname = 'فاتورة-ضمان-' + inv.no + '.png';
+  const caption = shareText(inv, type);
+  let file = null;
+  try { file = new File([blob], fname, { type: 'image/png' }); } catch (e) { file = null; }
+  if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: 'فاتورة ضمان ' + inv.no, text: shareText(inv, type) });
+      await navigator.share({ files: [file], title: 'فاتورة ضمان ' + inv.no, text: caption });
+      hideToast();
       return;
-    } catch (e) { if (e && e.name === 'AbortError') return; }
+    } catch (e) {
+      if (e && e.name === 'AbortError') { hideToast(); return; }
+      // أي خطأ تاني: كمّل على مسار التنزيل
+    }
   }
-  const url = URL.createObjectURL(blob);
-  openSheet('<h3>صورة الفاتورة</h3>' +
-    '<img class="share-img" src="' + url + '" alt="فاتورة">' +
-    '<div class="btn-row"><a class="btn btn-orange" href="' + url + '" download="' + fname + '">حفظ الصورة</a>' +
-    '<a class="btn btn-navy" href="https://wa.me/?text=' + encodeURIComponent(shareText(inv, type)) + '" target="_blank" rel="noopener">افتح واتساب</a></div>' +
-    '<div class="tiny muted" style="margin-top:10px">احفظ الصورة الأول، وبعدين ابعتها من الواتساب لأي عميل.</div>' +
-    '<button class="btn btn-ghost btn-full" style="margin-top:10px" data-act="close-sheet">قفل</button>');
+  if (downloadBlob(blob, fname)) {
+    toast('الصورة اتحفظت في «التنزيلات». افتح واتساب وابعتها للعميل.', 7000);
+  } else {
+    toast('مش قادر أحفظ الصورة. جرّب من كروم تاني.', 5000);
+  }
 }
 
 /* ================= أحداث ================= */
-var deferredPrompt = null;
 
 function setText(sel, txt) { const n = $(sel); if (n) n.textContent = txt; }
 function recalcDraftForm() {
@@ -964,21 +945,6 @@ function importJSON() {
     r.readAsText(f);
   };
   inp.click();
-}
-function copyLink() {
-  const url = location.origin + location.pathname;
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(url).then(() => toast('تم نسخ اللينك'), () => toast(url));
-  } else { toast(url); }
-}
-function shareTextOnly(title, txt) {
-  if (navigator.share) {
-    navigator.share({ title: title, text: txt }).catch(() => { });
-    return;
-  }
-  openSheet('<h3>' + esc(title) + '</h3><textarea class="inp" rows="12" style="min-height:240px">' + esc(txt) + '</textarea>' +
-    '<div class="btn-row" style="margin-top:10px"><a class="btn btn-orange" href="https://wa.me/?text=' + encodeURIComponent(txt) + '" target="_blank" rel="noopener">افتح واتساب</a>' +
-    '<button class="btn btn-ghost" data-act="close-sheet">قفل</button></div>');
 }
 function shareStatement(c) {
   let txt = 'كشف حساب — ' + c.name + '\nشركة ضمان للإضاءة\n';
@@ -1168,12 +1134,6 @@ document.addEventListener('click', function (e) {
 
     case 'export': exportJSON(); break;
     case 'import': importJSON(); break;
-    case 'copy-link': copyLink(); break;
-    case 'install': {
-      if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt = null; }
-      else { installSheet(); }
-      break;
-    }
     case 'month-prev': ui.month = addMonth(ui.month, -1); render(); break;
     case 'month-next': ui.month = addMonth(ui.month, 1); render(); break;
     case 'share-report': shareReport(); break;
@@ -1193,11 +1153,6 @@ function setupEnv() {
     const a = $('#inappOpen'); if (a) a.setAttribute('href', intent);
     const box = $('#inapp'); if (box) box.classList.remove('hidden');
   }
-  window.addEventListener('appinstalled', function () { try { render(); } catch (err) { } });
-  window.addEventListener('beforeinstallprompt', function (e) {
-    e.preventDefault(); deferredPrompt = e;
-    const btn = $('#installBtn'); if (btn) btn.classList.remove('hidden');
-  });
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { }); });
   }
