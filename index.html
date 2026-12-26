@@ -15,9 +15,9 @@ body{background:var(--bg);color:#16233a;padding-bottom:84px}
 header{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;padding:16px 16px 18px;position:sticky;top:0;z-index:20;box-shadow:0 2px 12px rgba(11,42,91,.25)}
 header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--orange)}
 .hrow{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.ttl{text-align:right;line-height:1.15}
+.ttl{flex:1;min-width:0;text-align:right;line-height:1.15}
 .ttl span{display:block;font-size:13px;color:#cfe0ff;margin-bottom:2px}
-#secTitle{font-size:24px;font-weight:800}
+#secTitle{font-size:24px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.28}
 .logo{text-align:left;line-height:1.05}
 .logo b{display:block;font-size:22px;letter-spacing:2px;color:var(--orange);font-weight:800}
 .logo small{display:block;font-size:10px;letter-spacing:3px;color:#fff;margin-top:2px}
@@ -172,9 +172,13 @@ function icon(k){return '<span class="ic">'+(ICON[k]||"")+'</span>'}
 function navHTML(){const items=[["home","home","الرئيسية"],["invoices","invoices","الفواتير"],["clients","clients","العملاء"],["more","more","المزيد"]];
  const onMap={home:"home",invoices:"invoices",invoiceNew:"invoices",invoiceView:"invoices",clients:"clients",clientStatement:"clients",returns:"more"};
  document.getElementById("nav").innerHTML=items.map(i=>`<button class="${(onMap[view]||"more")===i[0]?"on":""}" onclick="go('${i[0]}')">${icon(i[1])}${i[2]}</button>`).join("")}
+function fitTitle(){const el=document.getElementById("secTitle");if(!el)return;
+ const box=el.parentElement;const avail=box.clientWidth-el.offsetLeft;
+ let s=24;el.style.fontSize=s+"px";
+ while(s>15&&el.scrollWidth>avail){s-=0.5;el.style.fontSize=s+"px"}}
 function render(){document.getElementById("secTitle").textContent=TITLES[view]||"ضمان";navHTML();
  const el=document.getElementById("app");
- el.innerHTML=({home:vHome,invoices:vInvoices,invoiceNew:vInvoiceForm,invoiceView:vInvoiceView,clients:vClients,clientStatement:vClientStatement,payments:vPayments,returns:vReturns,suppliers:vSuppliers,purchaseNew:vPurchaseForm,supplierStatement:vSupplierStatement,expenses:vExpenses,reports:vReports,more:vMore}[view]||vHome)()}
+ el.innerHTML=({home:vHome,invoices:vInvoices,invoiceNew:vInvoiceForm,invoiceView:vInvoiceView,clients:vClients,clientStatement:vClientStatement,payments:vPayments,returns:vReturns,suppliers:vSuppliers,purchaseNew:vPurchaseForm,supplierStatement:vSupplierStatement,expenses:vExpenses,reports:vReports,more:vMore}[view]||vHome)();fitTitle()}
 function invRow(inv){const t=invTotal(inv),rem=t-(+inv.discount||0)-(+inv.paid||0);const c=client(inv.clientId);
  return `<div class="item" onclick="go('invoiceView',${inv.id})">
  <div class="ivtop"><span class="ivno">فاتورة ${inv.number}</span><span class="ivcust">${esc(c?c.name:"")}</span><span class="ivamt">${money(t)}</span></div>
@@ -537,6 +541,8 @@ async function doInstall(){if(!deferredPrompt)return;
  render()}
 
 if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").catch(()=>{})})}
+window.addEventListener("resize",()=>{try{fitTitle()}catch(_){}});
+window.addEventListener("orientationchange",()=>setTimeout(()=>{try{fitTitle()}catch(_){}},200));
 render();
 </script>
 </body>
