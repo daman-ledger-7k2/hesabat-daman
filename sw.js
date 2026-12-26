@@ -1,5 +1,5 @@
 /* محاسبة ضمان — يفتح من غير نت */
-const CACHE = 'hesabat-daman-v3';
+const CACHE = 'hesabat-daman-v5';
 const FILES = ['./', './index.html', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './icon-maskable-192.png', './icon-maskable-512.png',
   './apple-touch-icon.png'];
@@ -24,7 +24,7 @@ self.addEventListener('fetch', e => {
       try {
         const ctrl = new AbortController();
         const timer = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 4000);
-        const res = await fetch(req, { signal: ctrl.signal });
+        const res = await fetch(req, { signal: ctrl.signal, cache: "no-store" });
         clearTimeout(timer);
         if (res && res.ok) {
           const c = await caches.open(CACHE);
