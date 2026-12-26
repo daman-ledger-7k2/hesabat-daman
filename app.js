@@ -7,11 +7,14 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.prototype.slice.call((r || document).querySelectorAll(s));
 const uid = () => 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[^\d.\-]/g, '')); return isFinite(n) ? n : 0; };
+const num = v => { const n = parseFloat(toLatin(v).replace(/[^\d.\-]/g, '')); return isFinite(n) ? n : 0; };
 const AR_D = '٠١٢٣٤٥٦٧٨٩';
 const arD = v => String(v == null ? '' : v).replace(/[0-9]/g, d => AR_D.charAt(+d));
+const toLatin = v => String(v == null ? '' : v).replace(/[\u0660-\u0669]/g, d => String('\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d))).replace(/[\u06F0-\u06F9]/g, d => String('\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)));
 const money = n => arD((Math.round((n || 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const money0 = n => arD(Math.round(n || 0).toLocaleString('en-US'));
+const amt = n => { const r = Math.round((n || 0) * 100) / 100; return Number.isInteger(r) ? money0(r) : money(r); };
+let deferredPrompt = null;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad4 = n => String(n).padStart(4, '0');
 const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -94,12 +97,12 @@ const NAV = [
 const TAB_OF = {
   home: 'home', sales: 'sales', saleForm: 'sales', saleView: 'sales',
   customers: 'customers', customer: 'customers',
-  payments: 'more', purchases: 'more', purchaseForm: 'more', purchaseView: 'more',
-  suppliers: 'more', supplier: 'more', expenses: 'more', reports: 'more'
+  more: 'more', payments: 'more', purchases: 'more', purchaseForm: 'more', purchaseView: 'more',
+  suppliers: 'more', supplier: 'more', expenses: 'more', reports: 'more', items: 'more'
 };
 const TITLES = {
-  home: 'الرئيسية', sales: 'الفواتير', customers: 'العملاء',
-  payments: 'الدفعات', purchases: 'المشتريات', suppliers: 'الموردون',
+  home: 'الرئيسية', sales: 'فواتير البيع', customers: 'العملاء', more: 'المزيد',
+  payments: 'الدفعات', purchases: 'المشتريات والموردون', suppliers: 'المشتريات والموردون',
   expenses: 'المصروفات', reports: 'التقارير', items: 'الأصناف'
 };
 
@@ -119,10 +122,21 @@ function render() {
   const t = $('#pageTitle'); if (t) t.textContent = pageTitle();
   const fn = VIEWS[route.name] || VIEWS.home;
   $('#view').innerHTML = fn(route.p);
+  arabizeInputs($('#view'));
+  const sh = $('#sheet'); if (sh && !sh.classList.contains('hidden')) arabizeInputs($('#sheet-inner'));
+}
+function arabizeInputs(root) {
+  if (!root) return;
+  root.querySelectorAll('input[type="number"]').forEach(el => {
+    const numeric = el.getAttribute('inputmode') === 'numeric' || el.getAttribute('step') === '1';
+    el.type = 'text';
+    el.setAttribute('inputmode', numeric ? 'numeric' : 'decimal');
+    if (el.value !== '') el.value = arD(el.value);
+  });
 }
 function renderNav() {
   const on = TAB_OF[route.name] || 'home';
-  $('#tabs').innerHTML = NAV.map(t => '<button class="bn-item' + (t[0] === on ? ' on' : '') + '" data-act="' + (t[0] === 'more' ? 'more' : 'tab') + '" data-v="' + t[0] + '" aria-label="' + t[1] + '"><i class="dot"></i><span>' + t[1] + '</span></button>').join('');
+  $('#tabs').innerHTML = NAV.map(t => '<button class="bn-item' + (t[0] === on ? ' on' : '') + '" data-act="tab" data-v="' + t[0] + '" aria-label="' + t[1] + '"><i class="dot"></i><span>' + t[1] + '</span></button>').join('');
 }
 function moreSheet() {
   const items = [
@@ -141,7 +155,7 @@ function toast(msg, ms) {
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms || 2400);
 }
 function hideToast() { clearTimeout(toastT); const t = $('#toast'); if (t) t.classList.add('hidden'); }
-function openSheet(html) { $('#toast').classList.add('hidden'); $('#sheet-inner').innerHTML = html; $('#sheet').classList.remove('hidden'); $('#sheet').setAttribute('aria-hidden', 'false'); }
+function openSheet(html) { $('#toast').classList.add('hidden'); $('#sheet-inner').innerHTML = html; arabizeInputs($('#sheet-inner')); $('#sheet').classList.remove('hidden'); $('#sheet').setAttribute('aria-hidden', 'false'); }
 function closeSheet() { $('#sheet').classList.add('hidden'); $('#sheet').setAttribute('aria-hidden', 'true'); $('#sheet-inner').innerHTML = ''; }
 let askYes = null;
 function ask(msg, onYes, yesLabel) {
@@ -193,39 +207,26 @@ VIEWS.home = function () {
   const msales = mSalesList.reduce((a, s) => a + invTotal(s), 0);
   const mExpList = db.expenses.filter(e => String(e.date).slice(0, 7) === ym);
   const mexp = mExpList.reduce((a, e) => a + num(e.amount), 0);
-  const last = db.sales.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).slice(0, 4);
-  const lastRows = last.map(s => {
-    const c = customerById(s.customerId) || {};
-    return '<div class="row" data-act="open-sale" data-id="' + s.id + '">' +
-      '<div class="row-main"><div class="row-t">فاتورة رقم ' + arD(s.no) + ' — ' + esc(c.name || '—') + '</div>' +
-      '<div class="row-s">' + dateAr(s.date) + '</div></div>' +
-      '<div class="row-v pos">' + money(invTotal(s)) + ' ج.م</div></div>';
-  }).join('');
-  return '' +
-    '<div class="kpis">' +
-    '<button class="kpi" data-act="tab" data-v="sales"><div class="kpi-l">مبيعات الشهر</div>' +
-    '<div class="kpi-v mono">' + money(msales) + '<small>ج.م</small></div>' +
-    '<div class="kpi-n">' + arD(mSalesList.length) + ' فاتورة</div></button>' +
-    '<button class="kpi" data-act="tab" data-v="customers"><div class="kpi-l">المستحق على العملاء</div>' +
-    '<div class="kpi-v mono">' + money(recv) + '<small>ج.م</small></div>' +
-    '<div class="kpi-n">' + arD(db.customers.length) + ' عميل</div></button>' +
-    '<button class="kpi" data-act="more" data-v="suppliers"><div class="kpi-l">المستحق للموردين</div>' +
-    '<div class="kpi-v mono">' + money(payable) + '<small>ج.م</small></div>' +
-    '<div class="kpi-n">' + arD(db.suppliers.length) + ' مورد</div></button>' +
-    '<button class="kpi" data-act="more" data-v="expenses"><div class="kpi-l">مصروفات الشهر</div>' +
-    '<div class="kpi-v mono">' + money(mexp) + '<small>ج.م</small></div>' +
-    '<div class="kpi-n">' + arD(mExpList.length) + ' مصروف</div></button>' +
+  const kpi = (label, val, v) => '<button class="kpi" data-act="tab" data-v="' + v + '">' +
+    '<span class="kpi-l">' + label + '</span>' +
+    '<span class="kpi-v">' + amt(val) + '<small>ج.م</small></span></button>';
+  const last = db.sales.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))[0];
+  const lastRow = last
+    ? '<div class="last-row" data-act="open-sale" data-id="' + last.id + '">' +
+      '<span class="last-txt">فاتورة رقم ' + arD(last.no) + ' — ' + esc((customerById(last.customerId) || {}).name || '—') + '</span>' +
+      '<span class="last-v">' + amt(invTotal(last)) + ' ج.م</span></div>'
+    : '<div class="last-empty">لسه مفيش فواتير</div>';
+  return '<div class="kpis">' +
+    kpi('المستحق على العملاء', recv, 'customers') +
+    kpi('مبيعات الشهر', msales, 'sales') +
+    kpi('المستحق للموردين', payable, 'suppliers') +
+    kpi('مصروفات الشهر', mexp, 'expenses') +
     '</div>' +
     '<div class="stack">' +
     '<button class="btn btn-orange btn-lg btn-full" data-act="new-sale">فاتورة جديدة</button>' +
     '<button class="btn btn-navy btn-lg btn-full" data-act="new-payment">تسجيل دفعة</button>' +
     '</div>' +
-    '<div class="card"><div class="card-t">آخر الفواتير</div>' +
-    (lastRows || '<div class="empty">لسه مفيش فواتير</div>') +
-    '</div>' +
-    '<div class="card"><div class="card-t">نسخة احتياطية</div><div class="small muted" style="margin-bottom:10px">نزّل نسخة من كل بياناتك على الموبايل، وارجع استرجعها في أي وقت.</div>' +
-    '<div class="btn-row"><button class="btn btn-navy" data-act="export">تصدير نسخة</button><button class="btn btn-ghost" data-act="import">استرجاع نسخة</button></div></div>' +
-    termsHTML();
+    '<div class="card last-card"><div class="card-t">آخر الفواتير</div>' + lastRow + '</div>';
 };
 
 /* ---------- قائمة فواتير البيع ---------- */
@@ -236,25 +237,19 @@ VIEWS.sales = function () {
     const c = customerById(s.customerId) || {};
     return String(c.name || '').indexOf(q) >= 0 || String(s.no).indexOf(q) >= 0 || dateAr(s.date).indexOf(q) >= 0;
   });
-  const sum = list.reduce((a, s) => a + invTotal(s), 0);
   const rows = list.map(s => {
     const c = customerById(s.customerId) || {};
-    const t = invTotal(s), paid = num(s.paid), rem = t - paid;
+    const t = invTotal(s), rem = t - num(s.paid);
     return '<div class="inv-item" data-act="open-sale" data-id="' + s.id + '">' +
       '<div class="ii-top"><span class="ii-no">فاتورة ' + arD(s.no) + '</span><span class="ii-date">' + dateAr(s.date) + '</span></div>' +
       '<div class="ii-cust">' + esc(c.name || '—') + '</div>' +
-      '<div class="ii-grid">' +
-      '<div><span>الإجمالي</span><b>' + money(t) + ' ج.م</b></div>' +
-      '<div><span>مدفوع</span><b class="paid">' + money(paid) + '</b></div>' +
-      '<div><span>متبقي</span><b class="' + (rem > 0.009 ? 'rem' : 'done') + '">' + (rem > 0.009 ? money(rem) + ' ج.م' : 'مدفوعة بالكامل') + '</b></div>' +
-      '</div>' +
-      '<button class="btn btn-green btn-sm ii-share" data-act="share-sale" data-id="' + s.id + '">إرسال صورة الفاتورة واتساب</button>' +
+      '<div class="ii-foot"><span class="ii-tot">الإجمالي<b>' + amt(t) + ' ج.م</b></span>' +
+      '<span class="ii-rem' + (rem > 0.009 ? '' : ' done') + '">' + (rem > 0.009 ? 'متبقي ' + amt(rem) : 'مدفوعة بالكامل') + '</span></div>' +
       '</div>';
   }).join('');
-  return '<div class="field"><input class="inp" id="q" placeholder="ابحث برقم الفاتورة أو اسم العميل" value="' + esc(ui.q) + '" data-k="q"></div>' +
-    '<div class="tiny muted" style="margin:-4px 2px 10px">' + arD(list.length) + ' فاتورة · إجمالي ' + money(sum) + ' ج.م</div>' +
+  return '<div class="search"><input class="inp" id="q" placeholder="ابحث برقم الفاتورة أو اسم العميل" value="' + esc(ui.q) + '" data-k="q"></div>' +
     (rows || '<div class="empty">مفيش فواتير' + (q ? ' بالبحث ده' : '') + '</div>') +
-    '<button class="btn btn-orange btn-lg btn-full" data-act="new-sale" style="margin-top:6px">+ فاتورة جديدة</button>';
+    '<button class="btn btn-orange btn-lg btn-full" data-act="new-sale">+ فاتورة جديدة</button>';
 };
 
 /* ---------- فاتورة بيع / مشتريات: عرض ---------- */
@@ -263,53 +258,41 @@ function invoiceSheetHTML(inv, type) {
   const party = isSale ? customerById(inv.customerId) : supplierById(inv.supplierId);
   const prev = isSale ? custBalance(inv.customerId, inv.id) : 0;
   const total = invTotal(inv);
-  const due = prev + total;
-  const remain = isSale ? due - num(inv.paid) : total - num(inv.paid);
+  const paid = num(inv.paid);
+  const due = prev + total - paid;
   const rows = (inv.lines || []).map(l => '<tr>' +
     '<td class="c-name">' + esc(itemName(l.itemId)) + '</td>' +
-    '<td class="c-qty"><span>' + arD(num(l.cartons)) + ' كرتونة</span><span>= ' + arD(linePieces(l)) + ' قطعة</span></td>' +
-    '<td class="c-price">' + money(l.price) + '</td>' +
-    '<td class="c-total">' + money(lineTotal(l)) + '</td></tr>').join('');
-  const tRow = (label, val, cls) => '<div class="t' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span><b>' + money(val) + ' ج.م</b></div>';
-  const area = (party || {}).area;
-  return '<div class="inv-wrap">' +
-    '<div class="inv-top">' +
-    '<img class="inv-logo" src="logo-daman.png" alt="ضمان">' +
-    '<div class="inv-co"><div class="n1">شركة ضمان للإضاءة</div><div class="n2">لمبات LED وبلفونيرات · جملة للموزعين</div><div class="n2">01123017766</div></div>' +
-    '</div>' +
-    '<div class="inv-body" style="padding:14px 14px 0">' +
+    '<td class="c-qty">' + arD(num(l.cartons)) + ' كرتونة = ' + arD(linePieces(l)) + ' قطعة</td>' +
+    '<td class="c-total">' + amt(lineTotal(l)) + '</td></tr>').join('');
+  const tRow = (label, val, cls) => '<div class="t' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span><b>' + amt(val) + ' ج.م</b></div>';
+  return '<div class="inv-card">' +
     '<div class="inv-head">' +
     '<div><div class="inv-no">فاتورة رقم ' + arD(inv.no) + '</div>' +
-    '<div class="inv-cust">' + (isSale ? 'العميل' : 'المورد') + ': ' + esc((party || {}).name || '—') + (area ? ' · ' + esc(area) : '') + '</div></div>' +
+    '<div class="inv-cust">' + (isSale ? 'العميل' : 'المورد') + ': ' + esc((party || {}).name || '—') + '</div></div>' +
     '<div class="inv-date">' + dateAr(inv.date) + '</div>' +
     '</div>' +
     '<table class="inv-table"><thead><tr>' +
-    '<th class="c-name">الصنف</th><th class="c-qty">العدد</th><th class="c-price">السعر (الفئة)</th><th class="c-total">الإجمالي</th>' +
+    '<th class="c-name">الصنف</th><th class="c-qty">الكمية</th><th class="c-total">السعر الإجمالي</th>' +
     '</tr></thead><tbody>' + rows + '</tbody></table>' +
     '<div class="inv-totals">' +
     tRow('إجمالي الفاتورة', total, 'grand') +
-    (num(inv.discount) > 0 ? tRow('خصم', inv.discount) : '') +
-    (isSale && Math.abs(prev) > 0.009 ? tRow('الحساب القديم', prev) : '') +
-    (isSale ? tRow('إجمالي المستحق', due, 'due') : '') +
-    tRow('الدفعة اللي وصل', inv.paid, 'paid') +
-    tRow('المتبقي', remain, 'remain') +
+    (Math.abs(prev) > 0.009 ? tRow('الحساب القديم', prev) : '') +
+    tRow('الدفعة المستلمة', paid, 'paid') +
+    tRow(isSale ? 'إجمالي المستحق' : 'المتبقي', isSale ? due : total - paid, 'due') +
     '</div>' +
-    '</div>' +
-    '<div class="inv-foot">للموزعين وتجار الجملة فقط · 01123017766</div>' +
     '</div>';
 }
 
 VIEWS.saleView = function (p) {
   const inv = db.sales.find(s => s.id === p.id);
   if (!inv) return '<div class="empty">الفاتورة مش موجودة</div>';
-  return '<div class="back-line"><button class="back-link" data-act="tab" data-v="sales">رجوع للفواتير</button></div>' +
-    invoiceSheetHTML(inv, 'sale') +
-    '<button class="btn btn-green btn-lg btn-full" data-act="share-sale" data-id="' + inv.id + '" style="margin-top:12px">إرسال صورة الفاتورة واتساب</button>' +
-    '<div class="btn-row" style="margin-top:10px">' +
-    '<button class="btn btn-navy" data-act="print-sale" data-id="' + inv.id + '">طباعة</button>' +
-    '<button class="btn btn-ghost" data-act="edit-sale" data-id="' + inv.id + '">تعديل</button>' +
-    '<button class="btn btn-bad" data-act="del-sale" data-id="' + inv.id + '">حذف</button>' +
-    '</div>' + (inv.note ? '<div class="card small muted">ملاحظة: ' + esc(inv.note) + '</div>' : '');
+  return invoiceSheetHTML(inv, 'sale') +
+    '<button class="btn btn-green btn-lg btn-full" data-act="share-sale" data-id="' + inv.id + '">إرسال صورة الفاتورة واتساب</button>' +
+    '<div class="btn-row" style="margin-top:16px">' +
+    '<button class="btn btn-ghost btn-sm" data-act="print-sale" data-id="' + inv.id + '">طباعة</button>' +
+    '<button class="btn btn-ghost btn-sm" data-act="edit-sale" data-id="' + inv.id + '">تعديل</button>' +
+    '<button class="btn btn-ghost btn-sm" data-act="del-sale" data-id="' + inv.id + '">حذف</button>' +
+    '</div>';
 };
 
 /* ---------- فاتورة: إنشاء/تعديل ---------- */
@@ -336,51 +319,27 @@ function formHTML(type) {
   const d = ui.draft;
   const isSale = type === 'sale';
   const parties = isSale ? db.customers : db.suppliers;
-  const title = d.id ? (isSale ? 'تعديل فاتورة ' + d.no : 'تعديل مشتريات ' + d.no) : (isSale ? 'فاتورة بيع جديدة' : 'فاتورة مشتريات جديدة');
   const partyOpts = parties.map(p => '<option value="' + p.id + '"' + (p.id === d.partyId ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
-  const itemOpts = sel => db.items.map(i => '<option value="' + i.id + '"' + (i.id === sel ? ' selected' : '') + '>' + esc(i.name) + ' — ' + i.bpc + ' قطعة/كرتونة</option>').join('');
-  const linesHTML = d.lines.map((l, i) => '<div class="line-card">' +
-    '<div class="line-top"><select class="inp" data-k="itemId" data-i="' + i + '">' + itemOpts(l.itemId) + '</select>' +
-    '<button class="line-x" data-act="del-line" data-i="' + i + '" aria-label="حذف السطر">×</button></div>' +
-    '<div class="line-nums">' +
-    '<div><label class="tiny muted">عدد الكراتين</label><input class="inp mono" type="number" inputmode="decimal" min="0" step="any" data-k="cartons" data-i="' + i + '" value="' + esc(l.cartons) + '" placeholder="0"></div>' +
-    '<div><label class="tiny muted">السعر للقطعة</label><input class="inp mono" type="number" inputmode="decimal" min="0" step="any" data-k="price" data-i="' + i + '" value="' + esc(l.price) + '" placeholder="0.00"></div>' +
-    '</div>' +
-    '<div class="line-calc"><span id="ln-pieces-' + i + '">' + arD(linePieces(l)) + ' قطعة</span><span>الإجمالي: <b class="mono" id="ln-total-' + i + '">' + money(lineTotal(l)) + '</b></span></div>' +
-    '</div>').join('');
-  const party = isSale ? customerById(d.partyId) : supplierById(d.partyId);
-  const prev = isSale ? custBalance(d.partyId, d.id) : suppBalance(d.partyId, d.id);
-  const sub = invSubtotal(d);
-  const total = sub - num(d.discount);
-  const due = prev + total;
-  const remain = due - num(d.paid);
-  const first = isSale && d.partyId ? db.sales.filter(s => s.customerId === d.partyId && s.id !== d.id).length === 0 : false;
-  if (!db.items.length) return '<div class="sec-title"><h2>' + esc(title) + '</h2><button class="btn btn-ghost btn-sm" data-act="cancel-form">رجوع</button></div>' +
-    '<div class="card"><div class="small muted" style="margin-bottom:12px">لسه مفيش أصناف. ضيف أصنافك الأول (الاسم، قطع الكرتونة، السعر) وبعدها اعمل الفاتورة.</div>' +
+  const itemOpts = sel => db.items.map(i => '<option value="' + i.id + '"' + (i.id === sel ? ' selected' : '') + '>' + esc(i.name) + '</option>').join('');
+  if (!db.items.length) return '<div class="card"><div class="small muted" style="margin-bottom:12px">لسه مفيش أصناف. ضيف أصنافك الأول (الاسم، قطع الكرتونة، السعر) وبعدها اعمل الفاتورة.</div>' +
     '<button class="btn btn-orange btn-full" data-act="tab" data-v="items">افتح الأصناف</button></div>';
-  return '<div class="sec-title"><h2>' + esc(title) + '</h2><button class="btn btn-ghost btn-sm" data-act="cancel-form">رجوع</button></div>' +
-    '<div class="card">' +
-    '<div class="field"><label>' + (isSale ? 'العميل' : 'المورد') + '</label>' +
+  const linesHTML = d.lines.map((l, i) => '<div class="line-block">' +
+    (i > 0 ? '<div class="line-head"><span>صنف ' + arD(i + 1) + '</span><button class="line-x" data-act="del-line" data-i="' + i + '" aria-label="حذف الصنف">×</button></div>' : '') +
+    '<div class="field"><div class="label-row"><label>الصنف</label>' + (i === 0 ? '<button class="link-add" data-act="add-line">+ إضافة صنف</button>' : '') + '</div>' +
+    '<select class="inp" data-k="itemId" data-i="' + i + '">' + itemOpts(l.itemId) + '</select></div>' +
+    '<div class="two">' +
+    '<div class="field"><label>عدد الكراتين</label><input class="inp mono" type="number" inputmode="decimal" min="0" step="any" data-k="cartons" data-i="' + i + '" value="' + esc(l.cartons) + '" placeholder="0"></div>' +
+    '<div class="field"><label>سعر القطعة</label><input class="inp mono" type="number" inputmode="decimal" min="0" step="any" data-k="price" data-i="' + i + '" value="' + esc(l.price) + '" placeholder="0"></div>' +
+    '</div>' +
+    '<div class="line-calc"><span id="lc1-' + i + '">' + arD(num(l.cartons)) + ' كرتونة = ' + arD(linePieces(l)) + ' قطعة</span>' +
+    '<span class="lc-2" id="lc2-' + i + '">إجمالي الصنف ' + amt(lineTotal(l)) + ' ج.م</span></div>' +
+    '</div>').join('');
+  return '<div class="field"><label>' + (isSale ? 'العميل' : 'المورد') + '</label>' +
     (parties.length ? '<select class="inp" data-k="partyId">' + partyOpts + '</select>' : '<div class="small muted">لسه مفيش ' + (isSale ? 'عملاء' : 'موردين') + ' — ضيف واحد الأول.</div>') +
     '</div>' +
-    '<div class="two"><div class="field"><label>التاريخ</label><div class="date-wrap"><input class="inp date-native" type="date" data-k="date" value="' + esc(d.date) + '"><span class="date-show">' + dateAr(d.date) + '</span></div></div>' +
-    '<div class="field"><label>رقم الفاتورة</label><input class="inp mono" value="' + esc(d.no || 'تلقائي') + '" disabled></div></div>' +
-    '</div>' +
-    '<div class="sec-title"><h2>الأصناف</h2><button class="btn btn-ghost btn-sm" data-act="add-line">＋ سطر</button></div>' +
     linesHTML +
-    '<div class="sum">' +
-    '<div class="sum-line"><span>الإجمالي قبل الخصم</span><b class="mono" id="sum-sub">' + money(sub) + '</b></div>' +
-    (isSale ? '<div class="sum-line"><span>خصم</span><input class="inp mono" style="max-width:130px;padding:8px 10px;text-align:left" type="number" inputmode="decimal" min="0" step="any" data-k="discount" value="' + esc(d.discount || '') + '" placeholder="0"></div>' : '') +
-    '<div class="sum-line"><span>إجمالي الفاتورة</span><b class="mono" id="sum-total">' + money(total) + '</b></div>' +
-    (isSale ? '<div class="sum-line"><span>الحساب القديم' + (party ? ' (' + esc(party.name) + ')' : '') + '</span><b class="mono" id="sum-prev">' + money(prev) + '</b></div>' : '') +
-    (isSale ? '<div class="sum-line big"><span>إجمالي المستحق</span><b class="mono" id="sum-due">' + money(due) + '</b></div>' : '') +
-    '<div class="sum-line"><span>الدفعة المستلمة</span><input class="inp mono" style="max-width:150px;padding:8px 10px;text-align:left" type="number" inputmode="decimal" min="0" step="any" data-k="paid" value="' + esc(d.paid) + '" placeholder="0.00"></div>' +
-    '<div class="sum-line big"><span>المتبقي</span><b class="mono" id="sum-remain">' + money(remain) + '</b></div>' +
-    (isSale ? '<div class="btn-row" style="margin-top:8px"><button class="btn btn-ghost btn-sm" data-act="fill-paid" data-pct="' + (first ? '0.9' : '0.5') + '">' + (first ? 'املأ 90% كاش (موزع جديد)' : 'املأ 50% كاش') + '</button></div>' +
-      '<div class="tiny muted" style="margin-top:8px">' + (first ? 'أول فاتورة للموزع: 90% كاش و10% آجل.' : 'الموزع بيدفع 50% كاش و50% آجل.') + '</div>' : '') +
-    '</div>' +
-    '<div class="field" style="margin-top:12px"><label>ملاحظة (اختياري)</label><input class="inp" data-k="note" value="' + esc(d.note) + '" placeholder=""></div>' +
-    '<button class="btn btn-orange btn-full" data-act="save-inv" style="margin-top:6px">حفظ الفاتورة</button>' +
+    '<div class="field" style="margin-top:15px"><label>المدفوع كاش</label><input class="inp mono" type="number" inputmode="decimal" min="0" step="any" data-k="paid" value="' + esc(d.paid) + '" placeholder="0"></div>' +
+    '<button class="btn btn-orange btn-lg btn-full" data-act="save-inv" style="margin-top:4px">حفظ الفاتورة</button>' +
     '<div style="height:10px"></div>';
 }
 
@@ -415,15 +374,17 @@ VIEWS.customers = function () {
   if (q) list = list.filter(c => (c.name || '').indexOf(q) >= 0 || (c.area || '').indexOf(q) >= 0 || (c.phone || '').indexOf(q) >= 0);
   const rows = list.map(c => {
     const b = custBalance(c.id);
-    return '<div class="row" data-act="open-cust" data-id="' + c.id + '">' +
-      '<div class="row-main"><div class="row-t">' + esc(c.name) + '</div><div class="row-s">' + esc(c.area || '') + (c.phone ? ' · ' + esc(c.phone) : '') + '</div></div>' +
-      '<div class="row-v ' + (b > 0 ? 'pos' : 'neg') + '">' + money(b) + '</div></div>';
+    const initial = String(c.name || '؟').trim().charAt(0);
+    return '<div class="pcard cust" data-act="open-cust" data-id="' + c.id + '">' +
+      '<div class="avatar">' + esc(initial) + '</div>' +
+      '<div class="pcard-main"><div class="pcard-t">' + esc(c.name) + '</div>' +
+      '<div class="pcard-s">' + esc(c.area || '') + '</div></div>' +
+      '<div class="pcard-side"><div class="pcard-l">الرصيد</div>' +
+      '<div class="pcard-v' + (b > 0.009 ? '' : ' zero') + '">' + amt(b) + ' ج.م</div></div>' +
+      '</div>';
   }).join('');
-  const total = db.customers.reduce((s, c) => s + Math.max(0, custBalance(c.id)), 0);
-  return '<div class="btn-row" style="margin-bottom:12px"><button class="btn btn-orange btn-full" data-act="new-cust">+ عميل جديد</button></div>' +
-    '<div class="card"><div class="kpi-l">إجمالي المستحق عند العملاء</div><div class="kpi-v orange mono">' + money(total) + '</div></div>' +
-    '<div class="field"><input class="inp" id="q" placeholder="دور على عميل" value="' + esc(ui.q) + '" data-k="q"></div>' +
-    (rows || '<div class="empty">مفيش عملاء' + (q ? ' بالبحث ده' : '') + '</div>');
+  return (rows || '<div class="empty">مفيش عملاء' + (q ? ' بالبحث ده' : '') + '</div>') +
+    '<button class="btn btn-orange btn-lg btn-full" data-act="new-cust">+ عميل جديد</button>';
 };
 
 function statementData(partyId, isSale) {
@@ -522,14 +483,24 @@ VIEWS.purchaseView = function (p) {
 VIEWS.suppliers = function () {
   const list = db.suppliers.slice().sort((a, b) => suppBalance(b.id) - suppBalance(a.id));
   const total = db.suppliers.reduce((s, x) => s + Math.max(0, suppBalance(x.id)), 0);
-  return '<div class="btn-row" style="margin-bottom:12px"><button class="btn btn-orange btn-full" data-act="new-supp">+ مورد جديد</button></div>' +
-    '<div class="card"><div class="kpi-l">إجمالي المستحق للموردين</div><div class="kpi-v mono">' + money(total) + '</div></div>' +
-    (list.map(s => {
-      const b = suppBalance(s.id);
-      return '<div class="row" data-act="open-supp" data-id="' + s.id + '"><div class="row-main"><div class="row-t">' + esc(s.name) + '</div>' +
-        '<div class="row-s">' + esc(s.phone || '') + '</div></div><div class="row-v ' + (b > 0 ? 'pos' : 'neg') + '">' + money(b) + '</div></div>';
-    }).join('') || '<div class="empty">مفيش موردين</div>');
+  const cards = list.map(s0 => {
+    const b = suppBalance(s0.id);
+    const lastP = db.purchases.filter(x => x.supplierId === s0.id).sort((a, b2) => (a.date < b2.date ? 1 : -1))[0];
+    const sub = lastP ? 'فاتورة شراء ' + arD(lastP.no) + ' — ' + dateAr(lastP.date) : 'مفيش مشتريات';
+    return '<div class="pcard sup" data-act="open-supp" data-id="' + s0.id + '">' +
+      '<div class="pcard-main"><div class="pcard-t">' + esc(s0.name) + '</div>' +
+      '<div class="pcard-s">' + sub + '</div></div>' +
+      '<div class="pcard-side"><div class="pcard-v">' + amt(b) + ' ج.م</div></div>' +
+      '</div>';
+  }).join('');
+  return '<div class="navy-card"><span class="nc-l">المستحق للموردين</span>' +
+    '<span class="nc-v">' + amt(total) + '<small>ج.م</small></span></div>' +
+    (cards || '<div class="empty">مفيش موردين</div>') +
+    '<button class="btn btn-orange btn-lg btn-full" data-act="new-purchase" style="margin-bottom:15px">فاتورة شراء جديدة</button>' +
+    '<button class="btn btn-navy btn-lg btn-full" data-act="new-supp-pay">دفعة لمورد</button>' +
+    '<div style="margin-top:15px"><button class="btn btn-ghost btn-sm" data-act="new-supp">+ مورد جديد</button></div>';
 };
+
 VIEWS.supplier = function (p) {
   const s0 = supplierById(p.id);
   if (!s0) return '<div class="empty">المورد مش موجود</div>';
@@ -556,55 +527,55 @@ VIEWS.expenses = function () {
   const list = db.expenses.slice().sort((a, b) => (a.date < b.date ? 1 : -1));
   const ym = thisMonth();
   const mt = list.filter(e => String(e.date).slice(0, 7) === ym).reduce((s, e) => s + num(e.amount), 0);
-  return '<div class="btn-row" style="margin-bottom:12px"><button class="btn btn-orange btn-full" data-act="new-expense">+ مصروف جديد</button></div>' +
-    '<div class="card"><div class="kpi-l">مصروفات ' + monthAr(ym) + '</div><div class="kpi-v mono">' + money(mt) + '</div></div>' +
-    (list.map(e => '<div class="row" data-act="edit-expense" data-id="' + e.id + '"><div class="row-main"><div class="row-t">' + esc(e.title) + '</div>' +
-      '<div class="row-s">' + esc(e.category || '') + ' · ' + dateAr(e.date) + '</div></div><div class="row-v neg">' + money(e.amount) + '</div></div>').join('') ||
-      '<div class="empty">مفيش مصروفات</div>');
+  return '<div class="navy-card"><span class="nc-l">مصروفات الشهر</span>' +
+    '<span class="nc-v">' + amt(mt) + '<small>ج.م</small></span></div>' +
+    (list.map(e => '<div class="pcard" data-act="edit-expense" data-id="' + e.id + '">' +
+      '<div class="pcard-main"><div class="pcard-t">' + esc(e.title) + '</div>' +
+      '<div class="pcard-s">' + dateAr(e.date) + '</div></div>' +
+      '<div class="pcard-side"><div class="pcard-v bad">' + amt(e.amount) + ' ج.م</div></div></div>').join('') ||
+      '<div class="empty">مفيش مصروفات</div>') +
+    '<button class="btn btn-orange btn-lg btn-full" data-act="new-expense">+ مصروف جديد</button>';
 };
 
 /* ---------- التقارير ---------- */
 VIEWS.reports = function () {
   const ym = ui.month;
   const inM = d => String(d || '').slice(0, 7) === ym;
-  const sales = db.sales.filter(s => inM(s.date));
-  const purchases = db.purchases.filter(s => inM(s.date));
-  const exps = db.expenses.filter(e => inM(e.date));
-  const pays = db.payments.filter(p => inM(p.date));
-  const sTot = sales.reduce((a, s) => a + invTotal(s), 0);
-  const pTot = purchases.reduce((a, s) => a + invTotal(s), 0);
-  const eTot = exps.reduce((a, e) => a + num(e.amount), 0);
-  const coll = sales.reduce((a, s) => a + num(s.paid), 0) + pays.filter(p => p.party === 'customer' && p.kind !== 'deduction').reduce((a, p) => a + num(p.amount), 0);
-  const ded = pays.filter(p => p.kind === 'deduction').reduce((a, p) => a + num(p.amount), 0);
+  const sTot = db.sales.filter(s => inM(s.date)).reduce((a, s) => a + invTotal(s), 0);
+  const pTot = db.purchases.filter(p => inM(p.date)).reduce((a, p) => a + invTotal(p), 0);
+  const eTot = db.expenses.filter(e => inM(e.date)).reduce((a, e) => a + num(e.amount), 0);
   const net = sTot - pTot - eTot;
-  const byCust = {};
-  sales.forEach(s => { byCust[s.customerId] = (byCust[s.customerId] || 0) + invTotal(s); });
-  const topCust = Object.keys(byCust).map(id => ({ name: (customerById(id) || {}).name || '—', v: byCust[id] })).sort((a, b) => b.v - a.v).slice(0, 5);
-  const byItem = {};
-  sales.forEach(s => (s.lines || []).forEach(l => { byItem[l.itemId] = (byItem[l.itemId] || 0) + num(l.cartons); }));
-  const topItem = Object.keys(byItem).map(id => ({ name: itemName(id), v: byItem[id] })).sort((a, b) => b.v - a.v).slice(0, 5);
-  return '<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:8px">' +
-    '<button class="btn btn-ghost btn-sm" data-act="month-prev">‹ السابق</button>' +
-    '<div style="font-weight:800;font-size:16px">' + monthAr(ym) + '</div>' +
-    '<button class="btn btn-ghost btn-sm" data-act="month-next">التالي ›</button></div>' +
-    '<div class="kpis">' +
-    '<div class="kpi"><div class="kpi-l">المبيعات</div><div class="kpi-v orange mono">' + money(sTot) + '</div></div>' +
-    '<div class="kpi"><div class="kpi-l">المشتريات</div><div class="kpi-v mono">' + money(pTot) + '</div></div>' +
-    '<div class="kpi"><div class="kpi-l">المصروفات</div><div class="kpi-v bad mono">' + money(eTot) + '</div></div>' +
-    '<div class="kpi"><div class="kpi-l">الصافي</div><div class="kpi-v ' + (net >= 0 ? 'good' : 'bad') + ' mono">' + money(net) + '</div></div>' +
-    '</div>' +
-    '<div class="card"><div class="card-t">ملخص الشهر</div>' +
-    '<div class="sum-line"><span>عدد فواتير البيع</span><b>' + arD(sales.length) + '</b></div>' +
-    '<div class="sum-line"><span>عدد فواتير المشتريات</span><b>' + arD(purchases.length) + '</b></div>' +
-    '<div class="sum-line"><span>التحصيل من العملاء</span><b>' + money(coll) + '</b></div>' +
-    '<div class="sum-line"><span>خصم / مرتجعات</span><b>' + money(ded) + '</b></div>' +
-    '<div class="sum-line big"><span>صافي الشهر (مبيعات − مشتريات − مصروفات)</span><b>' + money(net) + '</b></div>' +
-    '</div>' +
-    '<div class="sec-title"><h2>أكبر العملاء</h2></div>' +
-    (topCust.map(x => '<div class="row"><div class="row-main"><div class="row-t">' + esc(x.name) + '</div></div><div class="row-v pos">' + money(x.v) + '</div></div>').join('') || '<div class="empty">مفيش مبيعات الشهر ده</div>') +
-    '<div class="sec-title"><h2>أكثر الأصناف مبيعًا</h2><span class="tiny muted">بالكرتونة</span></div>' +
-    (topItem.map(x => '<div class="row"><div class="row-main"><div class="row-t">' + esc(x.name) + '</div></div><div class="row-v">' + arD(x.v) + ' كرتونة</div></div>').join('') || '<div class="empty">—</div>') +
-    '<div class="btn-row" style="margin-top:12px"><button class="btn btn-navy btn-full" data-act="share-report">إرسال التقرير واتساب</button></div>';
+  const months = [];
+  for (let i = 5; i >= 0; i--) months.push(addMonth(ym, -i));
+  const vals = months.map(m => db.sales.filter(s => String(s.date).slice(0, 7) === m).reduce((a, s) => a + invTotal(s), 0));
+  const maxV = Math.max.apply(null, vals.concat([1]));
+  const bars = vals.map((v, i) => '<div class="bar' + (i === 5 ? ' last' : '') + '" style="height:' + Math.max(6, Math.round(v / maxV * 90)) + 'px"></div>').join('');
+  return '<div class="rep-title">ملخص ' + monthAr(ym) + '</div>' +
+    '<div class="rep-row"><span>المبيعات</span><b class="good">' + amt(sTot) + ' ج.م</b></div>' +
+    '<div class="rep-row"><span>المشتريات</span><b class="bad">' + amt(pTot) + ' ج.م</b></div>' +
+    '<div class="rep-row"><span>المصروفات</span><b class="bad">' + amt(eTot) + ' ج.م</b></div>' +
+    '<div class="rep-row"><span>صافي الشهر</span><b class="warn">' + amt(net) + ' ج.م</b></div>' +
+    '<div class="chart"><div class="chart-t">المبيعات آخر ٦ شهور</div><div class="bars">' + bars + '</div></div>';
+};
+
+/* ---------- المزيد ---------- */
+VIEWS.more = function () {
+  const items = [
+    ['items', 'الأصناف'],
+    ['purchases', 'فواتير الشراء'],
+    ['payments', 'الدفعات'],
+    ['expenses', 'المصروفات'],
+    ['reports', 'التقارير']
+  ];
+  let html = '<div class="more-list">' + items.map(x => '<button class="more-item" data-act="tab" data-v="' + x[0] + '"><span>' + x[1] + '</span><span class="chev">‹</span></button>').join('') + '</div>';
+  html += '<div class="sec-title"><h2>النسخة الاحتياطية</h2></div><div class="btn-row">' +
+    '<button class="btn btn-navy" data-act="export">تصدير نسخة</button>' +
+    '<button class="btn btn-ghost" data-act="import">استرجاع نسخة</button></div>';
+  if (canInstall()) {
+    html += '<div class="sec-title"><h2>تثبيت البرنامج</h2></div>' +
+      '<button class="btn btn-orange btn-lg btn-full" data-act="install">ثبّت البرنامج على الشاشة</button>';
+  }
+  return html;
 };
 
 /* ================= نماذج سريعة (مودال) ================= */
@@ -876,8 +847,8 @@ function recalcDraftForm() {
   if (isSale) { setText('#sum-prev', money(prev)); setText('#sum-due', money(due)); }
   setText('#sum-remain', money(remain));
   d.lines.forEach((l, i) => {
-    setText('#ln-pieces-' + i, arD(linePieces(l)) + ' قطعة');
-    setText('#ln-total-' + i, money(lineTotal(l)));
+    setText('#lc1-' + i, arD(num(l.cartons)) + ' كرتونة = ' + arD(linePieces(l)) + ' قطعة');
+    setText('#lc2-' + i, 'إجمالي الصنف ' + amt(lineTotal(l)) + ' ج.م');
   });
 }
 function sheetVals(prefix) {
@@ -1169,6 +1140,8 @@ document.addEventListener('click', function (e) {
     }
     case 'del-pay': ask('تحذف الدفعة دي؟', function () { db.payments = db.payments.filter(z => z.id !== id); saveDB(); closeSheet(); render(); toast('تم الحذف'); }, 'أيوه احذف'); break;
 
+    case 'install': doInstall(); break;
+    case 'new-supp-pay': paymentSheet(null, { party: 'supplier', partyId: (db.suppliers[0] || {}).id }); break;
     case 'export': exportJSON(); break;
     case 'copy-link': copyLink(); break;
     case 'import': importJSON(); break;
@@ -1183,17 +1156,33 @@ document.addEventListener('change', onInput);
 
 /* ================= تشغيل ================= */
 function setupEnv() {
-  const ua = navigator.userAgent || '';
-  const inApp = /FBAN|FBAV|FB_IAB|Instagram|Line\/|WhatsApp|Snapchat/i.test(ua);
-  if (inApp) {
-    const url = location.href.split('#')[0];
-    const intent = 'intent://' + url.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end';
-    const a = $('#inappOpen'); if (a) a.setAttribute('href', intent);
-    const box = $('#inapp'); if (box) box.classList.remove('hidden');
-  }
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); deferredPrompt = e;
+    if (route.name === 'more') render();
+  });
+  window.addEventListener('appinstalled', function () {
+    deferredPrompt = null; toast('تم تثبيت البرنامج على الشاشة');
+    if (route.name === 'more') render();
+  });
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { }); });
   }
+}
+
+function isStandalone() {
+  return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+}
+function canInstall() { return !!deferredPrompt && !isStandalone(); }
+function doInstall() {
+  if (!deferredPrompt) {
+    toast('افتح البرنامج في كروم واختار «إضافة إلى الشاشة الرئيسية» من قائمة المتصفح');
+    return;
+  }
+  const p = deferredPrompt;
+  try { p.prompt(); } catch (e) { deferredPrompt = null; render(); return; }
+  const done = function () { deferredPrompt = null; if (route.name === 'more') render(); };
+  if (p.userChoice && p.userChoice.then) p.userChoice.then(done).catch(done);
+  else done();
 }
 
 loadDB();
