@@ -1,5 +1,5 @@
 /* حسابات ضمان — يشتغل من غير نت */
-const CACHE = 'daman-hesabat-v19';
+const CACHE = 'daman-hesabat-v20';
 const FILES = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './logo-daman.png', './icon-192.png', './icon-512.png',
   './icon-maskable-192.png', './icon-maskable-512.png', './apple-touch-icon.png'];
