@@ -18,7 +18,7 @@ let deferredPrompt = null;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad4 = n => String(n).padStart(4, '0');
 const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
-const dateAr = iso => { if (!iso) return ''; const p = String(iso).split('-'); return p.length === 3 ? arD(p[2] + '/' + p[1] + '/' + p[0]) : iso; };
+const dateAr = iso => { if (!iso) return ''; const p = String(iso).split('-'); return p.length === 3 ? arD(p[0] + '/' + p[1] + '/' + p[2]) : iso; };
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const monthAr = ym => { const p = String(ym).split('-'); return AR_MONTHS[parseInt(p[1], 10) - 1] + ' ' + arD(p[0]); };
 const thisMonth = () => todayISO().slice(0, 7);
@@ -28,15 +28,37 @@ const addMonth = (ym, d) => { const p = ym.split('-').map(Number); const dt = ne
 const DB_KEY = 'daman_hesabat_v1';
 const BAK_KEY = 'daman_hesabat_prev';
 
+const CATALOGUE = (() => {
+  const out = [];
+  [[9, 50], [12, 50], [15, 50], [25, 50], [35, 30], [45, 20]].forEach(function (b, i) {
+    out.push({ id: 'led' + i, name: 'لمبة ' + arD(b[0]) + ' وات', bpc: b[1], price: null });
+  });
+  let n = 0;
+  ['خارجي', 'داخلي'].forEach(function (side) {
+    ['أبيض', '٣ حركة'].forEach(function (kind) {
+      ['كفر عادي', 'كفر كريستال'].forEach(function (cover) {
+        out.push({ id: 'pl' + (n++), name: 'بلفونيرة ' + arD(40) + ' وات ' + side + ' ' + kind + ' ' + cover, bpc: 20, price: null });
+      });
+    });
+  });
+  return out;
+})();
 function seedDB() {
-  return { v: 1, items: [], customers: [], suppliers: [], sales: [], purchases: [], payments: [], expenses: [] };
+  return { v: 1, cat: 2, items: CATALOGUE.map(function (x) { return Object.assign({}, x); }), customers: [], suppliers: [], sales: [], purchases: [], payments: [], expenses: [] };
+}
+function migrateDB() {
+  if ((db.cat || 0) < 2 && (!db.sales || db.sales.length === 0) && (!db.purchases || db.purchases.length === 0)) {
+    db.items = CATALOGUE.map(function (x) { return Object.assign({}, x); });
+    db.cat = 2;
+    saveDB();
+  }
 }
 
 let db = null;
 function loadDB() {
   try {
     const raw = localStorage.getItem(DB_KEY);
-    if (raw) { const p = JSON.parse(raw); if (p && p.items && p.customers) { db = p; return; } }
+    if (raw) { const p = JSON.parse(raw); if (p && p.items && p.customers) { db = p; migrateDB(); return; } }
   } catch (e) { /* ابدأ من جديد */ }
   db = seedDB();
   saveDB();
@@ -219,8 +241,8 @@ VIEWS.home = function () {
   return '<div class="kpis">' +
     kpi('المستحق على العملاء', recv, 'customers') +
     kpi('مبيعات الشهر', msales, 'sales') +
-    kpi('المستحق للموردين', payable, 'suppliers') +
     kpi('مصروفات الشهر', mexp, 'expenses') +
+    kpi('المستحق للموردين', payable, 'suppliers') +
     '</div>' +
     '<div class="stack">' +
     '<button class="btn btn-orange btn-lg btn-full" data-act="new-sale">فاتورة جديدة</button>' +
