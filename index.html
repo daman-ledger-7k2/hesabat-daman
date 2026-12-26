@@ -51,7 +51,15 @@ h3.sec{color:var(--navy);margin:16px 2px 8px;font-size:16px}
 input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;font-size:15px;background:#fff;margin:4px 0 10px}
 label{font-size:13px;color:var(--muted);font-weight:700}
 .search{margin-bottom:10px}
-table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden}
+table{width:100%;border-collapse:collapse;background:#fff}
+.tblwrap{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+td.num,th.num{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:12px;font-weight:700;padding:9px 5px}
+table.stmt{table-layout:fixed}
+table.stmt col.c1{width:50px}table.stmt col.c3{width:82px}table.stmt col.c4{width:82px}
+td.dt{white-space:nowrap;font-size:11.5px;color:var(--muted);padding:9px 3px}
+td.mv{font-size:12.5px}
+td.mv{font-size:12.5px;line-height:1.45}
+td.mv small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:10.5px;font-weight:600}
 th{background:#f7f9fc;color:var(--muted);padding:10px 8px;font-size:13px;font-weight:700;text-align:right;border-bottom:1px solid var(--line)}
 td{padding:10px 8px;border-bottom:1px solid var(--line);font-size:14px}
 .tot{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px}
@@ -67,8 +75,12 @@ nav button.on{color:var(--orange)}
 .menu button .ic{display:block;height:30px;margin-bottom:8px}
 .menu button .ic svg{width:30px;height:30px;display:block;margin:0 auto}
 .empty{text-align:center;color:var(--muted);padding:30px 10px}
-.invhead{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;text-align:center;margin-bottom:10px}
-.invhead{text-align:right}
+.invcard{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:10px}
+.invhead{padding:14px 16px 0;text-align:right}
+table.invtable{width:100%;border-collapse:collapse}
+table.invtable th{background:#f7f9fc;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+table.invtable td{border-bottom:1px solid #eef2f8}
+.invcard .tot{border:0;border-radius:0;margin:0;background:#fff;padding:12px 16px 16px}
 .invhead .ihrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:8px}
 .invhead .ihnum{font-size:20px;font-weight:900;color:var(--navy)}
 .invhead .ihdate{font-size:14px;color:var(--muted)}
@@ -121,6 +133,7 @@ function money(n){return fmt(n)+" ج.م"}
 function pad2(n){return n<10?"0"+n:""+n}
 function today(){const d=new Date();return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate())}
 function dmy(d){const p=String(d||"").split("-");return p.length===3?p[0]+"/"+p[1]+"/"+p[2]:String(d||"")}
+function dmys(d){const p=String(d||"").split("-");return p.length===3?p[2]+"/"+p[1]+"/"+p[0].slice(2):String(d||"")}
 function ymd(d){const p=String(d||"").split("-");if(p.length!==3)return null;return {y:+p[0],m:+p[1],d:+p[2]}}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 function prod(id){return PRODUCTS.find(p=>p.id==id)||PRODUCTS[0]}
@@ -231,12 +244,13 @@ function vInvoiceView(){const inv=DB.invoices.find(i=>i.id==param);if(!inv)retur
  const c=client(inv.clientId),t=invTotal(inv);
  const balBefore=(inv.prior!=null)?(+inv.prior):(clientBalance(inv.clientId)-(t-(+inv.discount||0)-(+inv.paid||0)));
  const due=balBefore+t-(+inv.discount||0)-(+inv.paid||0);
- return `<div class="invhead">
+ return `<div class="invcard">
+ <div class="invhead">
  <div class="ihrow"><div class="ihnum">فاتورة رقم ${inv.number}</div><div class="ihdate">${dmy(inv.date)}</div></div>
  <div class="ihcust">العميل: ${esc(c?c.name:"")}${c&&c.area?" — "+esc(c.area):""}</div></div>
- <table><tr><th>الصنف</th><th>الكمية</th><th>السعر الإجمالي</th></tr>
+ <table class="invtable"><tr><th>الصنف</th><th>الكمية</th><th class="num">السعر الإجمالي</th></tr>
  ${inv.items.map(it=>{const p=prod(it.productId);return `<tr><td>${p.name}<br><small style="color:var(--muted)">سعر القطعة ${fmt(it.price)}</small></td>
- <td>${fmt(it.cartons)} كرتونة = ${fmt(p.pieces*it.cartons)} قطعة</td><td>${money(itemTotal(it))}</td></tr>`}).join("")}</table>
+ <td>${fmt(it.cartons)} كرتونة = ${fmt(p.pieces*it.cartons)} قطعة</td><td class="num">${money(itemTotal(it))}</td></tr>`}).join("")}</table>
  <div class="tot">
  <div class="line"><span>إجمالي الفاتورة</span><b>${money(t)}</b></div>
  ${inv.discount?`<div class="line"><span>الخصم</span><b>${money(inv.discount)}</b></div>`:""}
@@ -267,21 +281,22 @@ function addClient(){const name=document.getElementById("cName").value.trim();if
  phone:document.getElementById("cPhone").value.trim(),opening:+document.getElementById("cOpening").value||0});
  showAddClient=false;save();render()}
 function statementRows(moves,opening){let bal=+opening||0;
- let h=`<tr><td>—</td><td>رصيد افتتاحي</td><td>${money(opening||0)}</td><td>${money(bal)}</td></tr>`;
+ let h=`<tr><td class="dt">—</td><td class="mv">رصيد افتتاحي</td><td class="num">${money(opening||0)}</td><td class="num">${money(bal)}</td></tr>`;
  moves.sort((a,b)=>{if(a.date!==b.date)return a.date<b.date?-1:1;return (a.ord||0)-(b.ord||0)}).forEach(m=>{bal+=m.amount;
-  h+=`<tr><td>${dmy(m.date)}</td><td>${m.label}</td><td>${money(m.amount)}</td><td>${money(bal)}</td></tr>`});
+  const sub=m.note?`<small>${esc(m.note)}</small>`:"";
+  h+=`<tr><td class="dt">${dmys(m.date)}</td><td class="mv">${m.label}${sub}</td><td class="num">${money(m.amount)}</td><td class="num">${money(bal)}</td></tr>`});
  return h}
 function vClientStatement(){const c=client(param);if(!c)return '<div class="empty">عميل غير موجود</div>';
  const moves=[];
- DB.invoices.filter(i=>i.clientId==c.id).forEach(i=>{moves.push({date:i.date,ord:i.id*2,label:"فاتورة #"+i.number,amount:invTotal(i)-(+i.discount||0)});
-  if(+i.paid)moves.push({date:i.date,ord:i.id*2+1,label:"دفعة مع فاتورة #"+i.number,amount:-(+i.paid)})});
- DB.payments.filter(p=>p.clientId==c.id).forEach(p=>moves.push({date:p.date,ord:p.id,label:"دفعة"+(p.note?" — "+esc(p.note):""),amount:-(+p.amount||0)}));
- (DB.returns||[]).filter(r=>r.clientId==c.id).forEach(r=>moves.push({date:r.date,ord:r.id,label:"مرتجع — "+(r.type||"خصم")+(r.note?" — "+esc(r.note):""),amount:(r.type==="خصم"?-(+r.amount||0):0)}));
+ DB.invoices.filter(i=>i.clientId==c.id).forEach(i=>{moves.push({date:i.date,ord:i.id*2,label:"فاتورة "+i.number,amount:invTotal(i)-(+i.discount||0)});
+  if(+i.paid)moves.push({date:i.date,ord:i.id*2+1,label:"دفعة مع فاتورة",note:"#"+i.number,amount:-(+i.paid)})});
+ DB.payments.filter(p=>p.clientId==c.id).forEach(p=>moves.push({date:p.date,ord:p.id,label:"دفعة",note:p.note||"",amount:-(+p.amount||0)}));
+ (DB.returns||[]).filter(r=>r.clientId==c.id).forEach(r=>moves.push({date:r.date,ord:r.id,label:"مرتجع "+(r.type==="خصم"?"خصم":"استبدال"),note:r.note||"",amount:(r.type==="خصم"?-(+r.amount||0):0)}));
  return `<div class="card"><div class="top" style="display:flex;justify-content:space-between;font-weight:800">
  <span>${esc(c.name)}</span><span>الرصيد: ${money(clientBalance(c.id))}</span></div>
  <div class="sub" style="color:var(--muted)">${esc(c.area||"")} ${esc(c.phone||"")}</div></div>
  <h3 class="sec">كشف الحساب</h3>
- <table><tr><th>التاريخ</th><th>الحركة</th><th>المبلغ</th><th>الرصيد</th></tr>${statementRows(moves,c.opening)}</table>
+ <div class="tblwrap"><table class="stmt"><colgroup><col class="c1"><col><col class="c3"><col class="c4"></colgroup><tr><th>التاريخ</th><th>الحركة</th><th class="num">المبلغ</th><th class="num">الرصيد</th></tr>${statementRows(moves,c.opening)}</table></div>
  <div class="row noprint" style="margin-top:12px"><button class="btn btn-n" onclick="window.print()">طباعة</button>
  <button class="btn btn-r" onclick="delClient(${c.id})">حذف العميل</button></div>`}
 function delClient(id){if(DB.invoices.some(i=>i.clientId==id)){alert("لا يمكن حذف عميل له فواتير");return}
@@ -331,8 +346,8 @@ function savePurchase(){readItems("u");const sid=+document.getElementById("puSup
  save();draftItems=[];go("suppliers")}
 function vSupplierStatement(){const s=supplier(param);if(!s)return '<div class="empty">مورد غير موجود</div>';
  const moves=[];
- DB.purchases.filter(p=>p.supplierId==s.id).forEach(p=>{moves.push({date:p.date,ord:p.id*2,label:"فاتورة شراء #"+p.number,amount:invTotal(p)});
-  if(+p.paid)moves.push({date:p.date,ord:p.id*2+1,label:"دفعة مع شراء #"+p.number,amount:-(+p.paid)})});
+ DB.purchases.filter(p=>p.supplierId==s.id).forEach(p=>{moves.push({date:p.date,ord:p.id*2,label:"شراء "+p.number,amount:invTotal(p)});
+  if(+p.paid)moves.push({date:p.date,ord:p.id*2+1,label:"دفعة مع شراء",note:"#"+p.number,amount:-(+p.paid)})});
  DB.supplierPayments.filter(p=>p.supplierId==s.id).forEach(p=>moves.push({date:p.date,ord:p.id,label:"دفعة للمورد",amount:-(+p.amount||0)}));
  return `<div class="card"><div style="display:flex;justify-content:space-between;font-weight:800">
  <span>${esc(s.name)}</span><span>الرصيد: ${money(supplierBalance(s.id))}</span></div></div>
@@ -341,7 +356,7 @@ function vSupplierStatement(){const s=supplier(param);if(!s)return '<div class="
  <label>التاريخ</label><input type="date" id="spDate" value="${today()}">
  <button class="btn btn-p btn-block" onclick="addSupplierPayment(${s.id})">حفظ الدفعة</button></div>
  <h3 class="sec">كشف الحساب</h3>
- <table><tr><th>التاريخ</th><th>الحركة</th><th>المبلغ</th><th>الرصيد</th></tr>${statementRows(moves,s.opening)}</table>`}
+ <div class="tblwrap"><table class="stmt"><colgroup><col class="c1"><col><col class="c3"><col class="c4"></colgroup><tr><th>التاريخ</th><th>الحركة</th><th class="num">المبلغ</th><th class="num">الرصيد</th></tr>${statementRows(moves,s.opening)}</table></div>`}
 function addSupplierPayment(sid){const amt=+document.getElementById("spAmount").value||0;
  if(amt<=0){alert("اكتب المبلغ");return}
  DB.supplierPayments.push({id:uid(),supplierId:sid,amount:amt,date:document.getElementById("spDate").value||today()});
